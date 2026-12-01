@@ -1,0 +1,4 @@
+build/
+build512/
+*.user
+.DS_Store
