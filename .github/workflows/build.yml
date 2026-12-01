@@ -1,0 +1,50 @@
+# VTL Warp — Windows VST3 cloud build.
+#
+# Push this repository to GitHub and this workflow builds the VST3 on a
+# Windows runner (MSVC). The finished plug-in can be downloaded from the
+# run's "Artifacts" section (VTLWarp-Windows-VST3.zip) — no development
+# tools are needed on the user's own PC.
+name: Build Windows VST3
+
+on:
+  push:
+  workflow_dispatch: # allow manual runs from the Actions tab
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Fetch JUCE
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch 9.0.6 https://github.com/juce-framework/JUCE.git "$env:GITHUB_WORKSPACE/../libs/JUCE"
+
+      - name: Configure (Visual Studio 2022, x64)
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DJUCE_DIR="$env:GITHUB_WORKSPACE/../libs/JUCE"
+
+      - name: Build VST3 (Release)
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target VTLWarp_VST3 -j
+
+      - name: Collect the .vst3 bundle
+        shell: pwsh
+        run: |
+          $src = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
+          if (-not $src) { throw "VST3 bundle not found in build output" }
+          Copy-Item $src.FullName -Destination "$env:GITHUB_WORKSPACE/VTLWarp.vst3" -Recurse
+          Write-Host "Collected: $($src.FullName)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: VTLWarp-Windows-VST3
+          path: VTLWarp.vst3
+          if-no-files-found: error
